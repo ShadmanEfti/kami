@@ -603,9 +603,9 @@ kept the session; after restarting Ollama, the next message worked.
 
 **Known issues**
 
-- **Extraction recall.** qwen3.5:4b misses facts in messages that also contain a
-  request, and favors the latest message. Pipeline and filtering verified correct;
-  prompt rules didn't help. Tracked in `evals/`; revisit during the model comparison.
+- **Extraction recall.** Baseline (qwen3.5:4b): recall 5/9, no-fact cases 2/2.
+  Clean statements 4/4; facts mixed with requests 1/5. Pipeline and filtering
+  verified correct; prompt rules didn't help. Revisit in the model comparison.
 - **Empty conversations.** Starting a chat creates a row even if no message is
   sent. Fix with lazy creation when the GUI's "New chat" is built.
 
