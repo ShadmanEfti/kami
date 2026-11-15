@@ -611,3 +611,11 @@ kept the session; after restarting Ollama, the next message worked.
 
 **Deferred to next Day:** streaming (SSE vs. request/response), frontend framework
 (Next.js vs. Vite). Tag v0.3.0 when the GUI ships, not before.
+
+- **Scoped display numbers for memories.** Conversation memories are numbered
+  1..n per conversation; global memories `g1..gn`; suggestions 1..n per
+  conversation. Numbers are stored and never reused (soft delete keeps `MAX`
+  monotonic), so a stale view can't act on the wrong memory. Integer keys stay
+  internal.
+- **Invariant: no hard deletes on memories.** Reusing a number would break the
+  guarantee above.

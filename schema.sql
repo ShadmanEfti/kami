@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE TABLE IF NOT EXISTS memories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     conversation_id INTEGER REFERENCES conversations(id),
+    number INTEGER NOT NULL,
     content TEXT NOT NULL CHECK (length(trim(content)) > 0),
     source TEXT NOT NULL DEFAULT 'manual',
     is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS memories (
 CREATE TABLE IF NOT EXISTS memory_candidates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     conversation_id INTEGER REFERENCES conversations(id),
+    number INTEGER NOT NULL,
     content TEXT NOT NULL CHECK (length(trim(content))>0),
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected')),
     memory_id INTEGER REFERENCES memories(id),

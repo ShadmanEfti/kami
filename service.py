@@ -81,7 +81,7 @@ def extract_memories(conversation_id):
     except ExtractionError as e:
         raise ModelUnavailable(f"Extraction failed: {e}") from e
 
-    return [{"id":add_candidate(text,conversation_id),"content":text} for text in found]
+    return [{"ref":add_candidate(text,conversation_id),"content":text} for text in found]
 
 def set_exclusion(conversation_id,turn,excluded):
     reply_id=_reply_id(conversation_id,turn)

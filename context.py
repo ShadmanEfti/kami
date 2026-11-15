@@ -4,7 +4,7 @@ from memory import get_active_memories
 SYSTEM_INSTRUCTION="You are a helpful assistant."
 
 def build_context(conversation_id,pending_user_message=None):
-    memories=[{"id":m["id"],"content":m["content"]}
+    memories=[{"id":m["id"],"ref":m["ref"],"content":m["content"]}
               for m in get_active_memories(conversation_id)]
     
     excluded=db.get_excluded_reply_ids(conversation_id)
@@ -88,7 +88,8 @@ def format_snapshot(snap,turn,labels):
     if not snap["memories"]:
         lines.append("(none)")
     for m in snap["memories"]:
-        lines.append(f" #{m['id']} {_one_line(m['content'])}")
+        ref=m.get("ref",f"#{m['id']}")
+        lines.append(f" [{ref}] {_one_line(m['content'])}")
     lines.append("")
 
     lines.append(f"-- Messages ({len(snap['messages'])}) --")
@@ -105,9 +106,9 @@ def format_changes(diff,labels,prev_turn):
         lines.append(f" tokens    {before:,} -> {after:,} ({after-before:+,})")
 
     for m in diff["memories_added"]:
-        lines.append(f" memory    + #{m['id']}  {_one_line(m['content'])}")
+        lines.append(f" memory    + [{m.get('ref',f'#{m['id']}')}]  {_one_line(m['content'])}")
     for m in diff["memories_removed"]:
-        lines.append(f" memory    - #{m['id']}  {_one_line(m['content'])}")
+        lines.append(f" memory    - [{m.get('ref',f'#{m['id']}')}]  {_one_line(m['content'])}")
 
     if diff["expected_growth"]:
         lines.append(f" messages  +2 (normal growth: [{prev_turn}] reply, [{prev_turn+1}] You)")

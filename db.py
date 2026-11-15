@@ -11,11 +11,43 @@ def get_connection():
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
+def _add_number_column(conn,table):
+    cols={r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+    if "number" not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN number INTEGER")
+
+    rows=conn.execute(
+        f"SELECT id,conversation_id FROM {table} WHERE number IS NULL ORDER BY id"
+    ).fetchall()
+    for r in rows:
+        if r["conversation_id"] is None:
+            n=conn.execute(
+                f"SELECT COALESCE(MAX(number),0)+1 FROM {table} WHERE conversation_id IS NULL"
+            ).fetchone()[0]
+        else:
+            n=conn.execute(
+                f"SELECT COALESCE(MAX(number),0)+1 FROM {table} WHERE conversation_id=?",
+                (r["conversation_id"],),
+            ).fetchone()[0]
+        conn.execute(f"UPDATE {table} SET number=? WHERE id=?",(n,r["id"]))
+    
+    conn.execute(
+        f"CREATE UNIQUE INDEX IF NOT EXISTS idx_{table}_number_conv "
+        f"ON {table}(conversation_id,number) WHERE conversation_id IS NOT NULL"
+    )
+    conn.execute(
+        f"CREATE UNIQUE INDEX IF NOT EXISTS idx_{table}_number_global "
+        f"ON {table}(number) WHERE conversation_id IS NULL"
+    )
+
 def _migrate(conn):
     cols={r["name"] for r in conn.execute("PRAGMA table_info(context_snapshots)")}
     for name in ("prompt_tokens","reply_tokens"):
         if name not in cols:
             conn.execute(f"ALTER TABLE context_snapshots ADD COLUMN {name} INTEGER")
+
+    _add_number_column(conn,"memories")
+    _add_number_column(conn,"memory_candidates")
 
 def init_db():
     conn = get_connection()

@@ -12,8 +12,8 @@ from config import MODEL
 
 HELP_TEXT="""Commands:
   /remember [here] <text>  Store a memory (here = this conversation only)
-  /memories                List memories visible here
-  /forget <id>             Forget a memory
+  /memories                List memories visible here (g1 = global, 1 = this conversation)
+  /forget <id>             Forget a memory, e.g. /forget g2 or /forget 1
   /extract                 Suggest memories from this conversation
   /pending                 List suggestions waiting for a decision
   /accept <id> [here]      Save a suggestion (here = this conversation only)
@@ -24,7 +24,6 @@ HELP_TEXT="""Commands:
   /help                    Show this message"""
 
 def print_conversation_menu(conversations):
-
     for i, c in enumerate(conversations, start=1):
         ts = datetime.strptime(c["created_at"], "%Y-%m-%d %H:%M:%S")
         ts = ts.replace(tzinfo=timezone.utc).astimezone()
@@ -39,14 +38,12 @@ def print_conversation_menu(conversations):
         print(f"{i}. {when} — {count} {label} — \"{preview}\"")
 
 def split_scope(text):
-
     parts=text.split(maxsplit=1)
     if len(parts)==2 and parts[0].lower()=="here":
         return "conversation",parts[1]
     return "global",text
 
 def handle_command(user_input,conversation_id):
-
     parts=user_input.split(maxsplit=1)
     command=parts[0].lower()
     argument=parts[1] if len(parts)>1 else ""
@@ -58,9 +55,9 @@ def handle_command(user_input,conversation_id):
             scope,content=split_scope(argument)
             target=conversation_id if scope=="conversation" else None
             try:
-                memory_id=add_memory(content,conversation_id=target)
+                ref=add_memory(content,conversation_id=target)
                 label="this conversation only" if target else "global"
-                print(f"Remembered #{memory_id} ({label})\n")
+                print(f"Remembered {ref} ({label})\n")
             except ValueError as e:
                 print(f"Error: {e}\n")
 
@@ -70,17 +67,20 @@ def handle_command(user_input,conversation_id):
             print("No memories stored yet.\n")
         else:
             for m in memories:
-                where="global" if m["conversation_id"] is None else "this conversation"
-                print(f" [{m['id']}] ({m['source']} · {where}) {m['content']}")
+                where="global" if m["scope"]=="global" else "this conversation"
+                print(f" [{m['ref']}] ({m['source']} · {where}) {m['content']}")
             print("")
 
     elif command=="/forget":
-        if not argument.isdigit():
-            print("Usage: /forget <id>\n")
-        elif deactivate_memory(int(argument)):
-           print(f"Forgot memory #{argument}\n")
-        else:
-            print(f"No active memory with id {argument}\n")
+        if not argument:
+            print("Usage: /forget <n>\n")
+            return
+        try:
+            forget=deactivate_memory(argument,conversation_id)
+        except ValueError as e:
+            print(f"{e}. Usage: /forget <n>\n")
+            return
+        print(f"Forgot memory {argument}\n" if forget else f"No active memory {argument}\n")
 
     elif command=="/extract":
         print("Extracting...",flush=True)
@@ -96,7 +96,7 @@ def handle_command(user_input,conversation_id):
 
         print("Suggested memories:")
         for c in found:
-            print(f" [{c['id']}] {c['content']}")
+            print(f" [{c['ref']}] {c['content']}")
         print("/accept <id> [here] · /reject <id>\n")
 
     elif command=="/pending":
@@ -106,40 +106,41 @@ def handle_command(user_input,conversation_id):
         else:
             for c in pending:
                 where="global" if c["conversation_id"] is None else "this conversation"
-                print(f" [{c['id']}] ({where}) {c['content']}")
+                print(f" [{c['ref']}] ({where}) {c['content']}")
             print("/accept <id> [here] · /reject <id>\n")
 
     elif command=="/accept":
         words=argument.split()
-        if len(words)==1 and words[0].isdigit():
+        if len(words)==1:
             scope="global"
-        elif len(words)==2 and words[0].isdigit() and words[1].lower()=="here":
+        elif len(words)==2 and words[1].lower()=="here":
             scope="conversation"
         else:
-            print("Usage: /accept <id> [here]\n")
+            print("Usage: /accept <n> [here]\n")
             return
 
-        candidate_id=int(words[0])
         try:
-            accepted=accept_candidate(candidate_id,conversation_id,scope)
+            saved=accept_candidate(words[0],conversation_id,scope)
         except ValueError as e:
             print(f"Error: {e}\n")
             return
 
-        if accepted:
-            label="this conversation only" if scope=="conversation" else "global"
-            print(f"Accepted #{candidate_id} ({label})\n")
+        if saved:
+            print(f"Accepted suggestion {words[0]} -> saved as memory {saved}\n")
         else:
-            print(f"No pending suggestion #{candidate_id} here\n")
-
+            print(f"No pending suggestion {words[0]} here\n")
+        
     elif command=="/reject":
-        if not argument.isdigit():
-            print("Usage: /reject <id>\n")
-        elif reject_candidate(int(argument),conversation_id):
-            print(f"Rejected #{argument}\n")
-        else:
-            print(f"No pending suggestion #{argument} here\n")
-
+        if not argument:
+            print("Usage: /reject <n>\n")
+            return
+        try:
+            rejected=reject_candidate(argument,conversation_id)
+        except ValueError as e:
+            print(f"{e}. Usage: /reject <n>\n")
+            return
+        print(f"Rejected {argument}\n" if rejected else f"No pending suggestion {argument} here\n")
+        
     elif command=="/context":
         if argument=="":
             turn=None
