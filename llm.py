@@ -25,3 +25,11 @@ def call_model(payload_messages):
         )from e
     except ValueError as e:
         raise ModelUnavailable("Model returned an invalid response. Nothing was saved.") from e
+
+def ping():
+    base=OLLAMA_URL.rsplit("/api/",1)[0]
+    try:
+        requests.get(f"{base}/api/tags",timeout=3).raise_for_status()
+        return True
+    except requests.RequestException:
+        return False
