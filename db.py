@@ -222,3 +222,13 @@ def get_excluded_reply_ids(conversation_id):
         return {r["reply_message_id"] for r in rows}
     finally:
         conn.close()
+
+def conversation_exists(conversation_id):
+    conn=get_connection()
+    try:
+        row=conn.execute(
+            "SELECT 1 FROM conversations WHERE id=?",(conversation_id,)
+        ).fetchone()
+        return row is not None
+    finally:
+        conn.close()

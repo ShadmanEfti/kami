@@ -619,3 +619,14 @@ kept the session; after restarting Ollama, the next message worked.
   internal.
 - **Invariant: no hard deletes on memories.** Reusing a number would break the
   guarantee above.
+
+- **No context budget.** Turns can fill `num_ctx` (observed 8,182 / 8,192), which
+  truncates replies silently. Planned: warn above a threshold and point to
+  `/exclude`; automatic strategies later.
+- **All memories injected every turn.** Irrelevant memories bloat the prompt and
+  over-personalize replies. Motivates relevance-based selection in the RAG phase.
+
+- **Health reports degraded, not down.** `/health` checks Ollama via `/api/tags`
+  (no model load). API stays up when the model is offline; clients show status.
+- **Sync endpoints.** DB and model calls block, so endpoints are plain `def` and
+  run in FastAPI's thread pool. Async adds nothing until the I/O is async.
