@@ -4,7 +4,7 @@ class ServiceError(Exception):
 class NotFound(ServiceError):
     pass
 
-class InvalidRequest(ServiceError):
+class InvalidRequest(ServiceError,ValueError):
     pass
 
 class ModelUnavailable(ServiceError):

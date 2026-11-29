@@ -1,4 +1,5 @@
 from db import get_connection
+from errors import InvalidRequest
 
 # In memories and memory_candidates, conversation_id is SCOPE:
 #   NULL    -> global, visible from every conversation
@@ -31,14 +32,14 @@ def parse_ref(ref,conversation_id):
         return None,int(ref[1:])
     if ref.isdigit():
         if conversation_id is None:
-            raise ValueError("Not in a conversation; use a global number like g1")
+            raise InvalidRequest("Not in a conversation; use a global number like g1")
         return conversation_id,int(ref)
-    raise ValueError(f"Not a valid number: {ref!r}")
+    raise InvalidRequest(f"Not a valid number: {ref!r}")
 
 def add_memory(content,conversation_id=None,source="manual"):
     content= content.strip()
     if not content:
-        raise ValueError("Memory content cannot be empty")
+        raise InvalidRequest("Memory content cannot be empty")
 
     conn=get_connection()
     try:
@@ -122,7 +123,7 @@ def get_active_memories(conversation_id=None):
 def add_candidate(content,conversation_id=None):
     content=content.strip()
     if not content:
-        raise ValueError("Candidate content cannot be empty")
+        raise InvalidRequest("Candidate content cannot be empty")
 
     conn=get_connection()
     try:
@@ -164,9 +165,9 @@ def list_pending(conversation_id=None):
 
 def accept_candidate(ref,conversation_id=None,scope="global"):
     if scope not in VALID_SCOPES:
-        raise ValueError(f"Unknown scope {scope!r}; expected 'global' or 'conversation'")
+        raise InvalidRequest(f"Unknown scope {scope!r}; expected 'global' or 'conversation'")
     if scope=="conversation" and conversation_id is None:
-        raise ValueError("Not in a conversation, so there is nothing to scope to")
+        raise InvalidRequest("Not in a conversation, so there is nothing to scope to")
 
     cand_scope,cand_number=parse_ref(ref,conversation_id)
     where,params=_scope_clause(cand_scope)

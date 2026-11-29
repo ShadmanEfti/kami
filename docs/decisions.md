@@ -630,3 +630,13 @@ kept the session; after restarting Ollama, the next message worked.
   (no model load). API stays up when the model is offline; clients show status.
 - **Sync endpoints.** DB and model calls block, so endpoints are plain `def` and
   run in FastAPI's thread pool. Async adds nothing until the I/O is async.
+
+- **One error handler.** A single `ServiceError` handler maps typed exceptions to
+  HTTP codes (404/400/502). Endpoints stay one line; no per-route try/except.
+- **Two validation layers.** Pydantic rejects malformed requests (422); the service
+  enforces business rules (400). Rules live in the core so the CLI gets them too.
+- **History hides message ids.** `/messages` returns turn number, role, content and
+  exclusion state; internal ids stay in the storage layer.
+- **Conversation ids: integers for now.** All lookups go through
+  `_require_conversation()`, so switching to opaque ids touches one function.
+  Decide before the GUI ships.

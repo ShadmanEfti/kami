@@ -7,12 +7,12 @@ from llm import call_model
 from memory import get_active_memories,list_pending,list_rejected,add_candidate
 
 
-def _require_conversation(conversation_id):
+def require_conversation(conversation_id):
     if not db.conversation_exists(conversation_id):
         raise NotFound(f"No conversation {conversation_id}.")
 
 def send_message(conversation_id,text):
-    _require_conversation(conversation_id)
+    require_conversation(conversation_id)
     if not text or not text.strip():
         raise InvalidRequest("Message is empty.")
 
@@ -52,7 +52,7 @@ def _reply_id(conversation_id,turn):
     return reply_id
 
 def get_turn_context(conversation_id,turn=None):
-    _require_conversation(conversation_id)
+    require_conversation(conversation_id)
     if turn is None:
         turn=db.count_turns(conversation_id)
         if turn==0:
@@ -74,7 +74,7 @@ def get_turn_context(conversation_id,turn=None):
     }
 
 def extract_memories(conversation_id):
-    _require_conversation(conversation_id)
+    require_conversation(conversation_id)
     history=build_context(conversation_id)["messages"]
     user_messages=[m["content"] for m in history if m["role"]=="user"]
     if not user_messages:
@@ -91,12 +91,12 @@ def extract_memories(conversation_id):
     return [{"ref":add_candidate(text,conversation_id),"content":text} for text in found]
 
 def set_exclusion(conversation_id,turn,excluded):
-    _require_conversation(conversation_id)
+    require_conversation(conversation_id)
     reply_id=_reply_id(conversation_id,turn)
     return db.exclude_turn(reply_id) if excluded else db.include_turn(reply_id)
 
 def get_history(conversation_id):
-    _require_conversation(conversation_id)
+    require_conversation(conversation_id)
     excluded=db.get_excluded_reply_ids(conversation_id)
     history,pending,turn=[],[],0
 
