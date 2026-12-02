@@ -53,21 +53,27 @@ def diff_snapshots(old,new):
         "tokens":          (old.get("prompt_tokens"),new.get("prompt_tokens"))
     }
 
-def turn_labels(conversation_id):
-    labels,pending,k={},[],0
+def turn_numbers(conversation_id):
+    numbers, pending, k = {}, [], 0
     for m in db.get_messages(conversation_id):
-        if m["role"]=="user":
+        if m["role"] == "user":
             pending.append(m["id"])
-        else:
-            k+=1
-            labels[m["id"]]=f"[{k}] Assistant"
-            for uid in pending:
-                labels[uid]=f"[{k}] You"
-            pending=[]
+            continue
+        k += 1
+        numbers[m["id"]] = k
+        for uid in pending:
+            numbers[uid] = k
+        pending = []
     for uid in pending:
-        labels[uid]=f"[{k+1}] You"
+        numbers[uid] = k + 1
+    return numbers
 
-    return labels
+def turn_labels(conversation_id):
+    nums = turn_numbers(conversation_id)
+    return {
+        m["id"]: f"[{nums[m['id']]}] {'You' if m['role'] == 'user' else 'Assistant'}"
+        for m in db.get_messages(conversation_id)
+    }
 
 def format_snapshot(snap,turn,labels):
     tokens=snap.get("prompt_tokens")

@@ -640,3 +640,12 @@ kept the session; after restarting Ollama, the next message worked.
 - **Conversation ids: integers for now.** All lookups go through
   `_require_conversation()`, so switching to opaque ids touches one function.
   Decide before the GUI ships.
+
+- **`InvalidRequest` is also a `ValueError`.** `memory.py` raises it for bad input:
+  the API maps it to 400, the CLI's existing `except ValueError` still works. A bare
+  `ValueError` is never mapped, so real bugs surface as 500, not "bad request".
+- **Two memory route families.** `/memories` = global only; `/conversations/{id}/memories`
+  = what that conversation sees. Plain numbers only resolve under a conversation.
+- **Forget is a soft `DELETE`.** Deactivates, returns 204; keeps numbers non-reusable.
+- **Conversation check as a dependency.** One `Depends(conversation)` gives every
+  conversation route its 404, with no repeated checks.

@@ -12,7 +12,7 @@ from memory import (
 )
 from schemas import (
     Health, ConversationSummary, ConversationCreated, Message, SendMessage, TurnResult,
-    Memory, MemoryContent, NewMemory, MemoryRef, Suggestion, AcceptSuggestion,
+    Memory, MemoryContent, NewMemory, MemoryRef, Suggestion, AcceptSuggestion,ContextView,ExclusionResult,
 )
 
 
@@ -115,3 +115,25 @@ def reject_suggestion(ref: str, cid: int = Depends(conversation)):
     if not reject_candidate(ref, cid):
         raise NotFound(f"No pending suggestion {ref}.")
     return Response(status_code=204)
+
+# ---- Context inspection ----
+
+@app.get("/conversations/{conversation_id}/context", response_model=ContextView)
+def latest_context(cid: int = Depends(conversation)):
+    return service.get_context_view(cid)
+
+@app.get("/conversations/{conversation_id}/turns/{turn}/context", response_model=ContextView)
+def turn_context(turn: int, cid: int = Depends(conversation)):
+    return service.get_context_view(cid, turn)
+
+# ---- Turn exclusion ----
+
+@app.put("/conversations/{conversation_id}/turns/{turn}/exclusion", response_model=ExclusionResult)
+def exclude_turn(turn: int, cid: int = Depends(conversation)):
+    changed = service.set_exclusion(cid, turn, True)
+    return ExclusionResult(turn=turn, excluded=True, changed=changed)
+
+@app.delete("/conversations/{conversation_id}/turns/{turn}/exclusion", response_model=ExclusionResult)
+def include_turn(turn: int, cid: int = Depends(conversation)):
+    changed = service.set_exclusion(cid, turn, False)
+    return ExclusionResult(turn=turn, excluded=False, changed=changed)

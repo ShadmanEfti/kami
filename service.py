@@ -1,6 +1,6 @@
 import db
 from config import MODEL,THINK,OLLAMA_OPTIONS
-from context import build_context,render,diff_snapshots
+from context import build_context, render, diff_snapshots, turn_numbers
 from errors import NotFound,InvalidRequest,ModelUnavailable,EmptyReply
 from extractor import extract_candidates,ExtractionError
 from llm import call_model
@@ -115,3 +115,45 @@ def get_history(conversation_id):
         history.append({"turn":turn+1,"role":"user","content":text,"excluded":False})
     return history
 
+def get_context_view(conversation_id, turn=None):
+    ctx = get_turn_context(conversation_id, turn)
+    numbers = turn_numbers(conversation_id)
+    snap = ctx["snapshot"]
+
+    def mem(m):
+        return {"ref": m.get("ref"), "content": m["content"]}
+
+    def msg(m):
+        return {"turn": numbers[m["id"]], "role": m["role"], "content": m["content"]}
+
+    tokens = snap.get("prompt_tokens")
+    limit = snap["options"].get("num_ctx")
+
+    view = {
+        "turn": ctx["turn"],
+        "model": snap["model"],
+        "prompt_tokens": tokens,
+        "context_limit": limit,
+        "context_usage": round(tokens / limit, 3) if tokens and limit else None,
+        "payload_hash": snap["payload_hash"],
+        "system_prompt": snap["system_prompt"],
+        "memories": [mem(m) for m in snap["memories"]],
+        "messages": [msg(m) for m in snap["messages"]],
+        "diff": None,
+    }
+
+    d = ctx["diff"]
+    if d:
+        view["diff"] = {
+            "previous_turn": ctx["turn"] - 1,
+            "tokens": {"before": d["tokens"][0], "after": d["tokens"][1]},
+            "memories_added": [mem(m) for m in d["memories_added"]],
+            "memories_removed": [mem(m) for m in d["memories_removed"]],
+            "messages_added": [msg(m) for m in d["messages_added"]],
+            "messages_removed": [msg(m) for m in d["messages_removed"]],
+            "expected_growth": d["expected_growth"],
+            "system_changed": d["system_changed"],
+            "model_changed": d["model"][0] != d["model"][1],
+            "options_changed": d["options_changed"],
+        }
+    return view
