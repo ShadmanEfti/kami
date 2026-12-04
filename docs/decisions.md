@@ -580,3 +580,84 @@ user can simply send the message again.
 
 Verified: with Ollama stopped, sending a message printed the error and
 kept the session; after restarting Ollama, the next message worked.
+
+## Phase 5 — Visual Interface (Nov 7, 2026)
+
+**Architecture:** React → FastAPI → `service.py` → SQLite / Ollama
+
+- **Shared core.** Turn logic moved from `chat.py` into `service.py`. CLI and API
+  are thin wrappers over it. One implementation, no drift.
+- **Compute vs. display.** Logic returns data; only the CLI formats text. The GUI
+  needs JSON, not printed strings.
+- **API before frontend.** The backend contract is built and tested first, so the
+  UI is built against something stable.
+- **Typed errors, rendered per interface.** `errors.py` defines `NotFound`,
+  `InvalidRequest`, `ModelUnavailable`, `EmptyReply`. The service raises; the CLI
+  prints, the API maps to status codes.
+- **`llm.py` isolates the model call.** One place to swap providers, one function
+  to mock in tests.
+- **No pass-through wrappers.** Memory commands map 1:1 to `memory.py`; both
+  interfaces call it directly.
+- **Validation lives in the core.** Empty input is rejected in `service.py`, not
+  in each interface.
+
+**Known issues**
+
+- **Extraction recall.** Baseline (qwen3.5:4b): recall 5/9, no-fact cases 2/2.
+  Clean statements 4/4; facts mixed with requests 1/5. Pipeline and filtering
+  verified correct; prompt rules didn't help. Revisit in the model comparison.
+- **Empty conversations.** Starting a chat creates a row even if no message is
+  sent. Fix with lazy creation when the GUI's "New chat" is built.
+
+**Deferred to next Day:** streaming (SSE vs. request/response), frontend framework
+(Next.js vs. Vite). Tag v0.3.0 when the GUI ships, not before.
+
+- **Scoped display numbers for memories.** Conversation memories are numbered
+  1..n per conversation; global memories `g1..gn`; suggestions 1..n per
+  conversation. Numbers are stored and never reused (soft delete keeps `MAX`
+  monotonic), so a stale view can't act on the wrong memory. Integer keys stay
+  internal.
+- **Invariant: no hard deletes on memories.** Reusing a number would break the
+  guarantee above.
+
+- **No context budget.** Turns can fill `num_ctx` (observed 8,182 / 8,192), which
+  truncates replies silently. Planned: warn above a threshold and point to
+  `/exclude`; automatic strategies later.
+- **All memories injected every turn.** Irrelevant memories bloat the prompt and
+  over-personalize replies. Motivates relevance-based selection in the RAG phase.
+
+- **Health reports degraded, not down.** `/health` checks Ollama via `/api/tags`
+  (no model load). API stays up when the model is offline; clients show status.
+- **Sync endpoints.** DB and model calls block, so endpoints are plain `def` and
+  run in FastAPI's thread pool. Async adds nothing until the I/O is async.
+
+- **One error handler.** A single `ServiceError` handler maps typed exceptions to
+  HTTP codes (404/400/502). Endpoints stay one line; no per-route try/except.
+- **Two validation layers.** Pydantic rejects malformed requests (422); the service
+  enforces business rules (400). Rules live in the core so the CLI gets them too.
+- **History hides message ids.** `/messages` returns turn number, role, content and
+  exclusion state; internal ids stay in the storage layer.
+- **Conversation ids: integers for now.** All lookups go through
+  `_require_conversation()`, so switching to opaque ids touches one function.
+  Decide before the GUI ships.
+
+- **`InvalidRequest` is also a `ValueError`.** `memory.py` raises it for bad input:
+  the API maps it to 400, the CLI's existing `except ValueError` still works. A bare
+  `ValueError` is never mapped, so real bugs surface as 500, not "bad request".
+- **Two memory route families.** `/memories` = global only; `/conversations/{id}/memories`
+  = what that conversation sees. Plain numbers only resolve under a conversation.
+- **Forget is a soft `DELETE`.** Deactivates, returns 204; keeps numbers non-reusable.
+- **Conversation check as a dependency.** One `Depends(conversation)` gives every
+  conversation route its 404, with no repeated checks.
+
+- **Context view is public data.** Snapshots store internal ids; the API maps them to
+  turn numbers and memory refs. Old snapshots without refs return `null`, not a guess.
+- **`context_usage` exposed.** Prompt tokens / `num_ctx` per turn. First step on the
+  context-budget issue; the GUI can warn before replies truncate.
+- **Exclusion as a resource.** `PUT`/`DELETE …/exclusion` set and clear state;
+  idempotent, with a `changed` flag mirroring the CLI's "already excluded".
+- **One turn-numbering rule.** `turn_numbers()` is the source; CLI labels are built
+  from it.
+
+- **Runtime vs dev dependencies.** `requirements.txt` runs KAMI; `requirements-dev.txt`
+  adds test tooling. Users don't install pytest to use the app.
