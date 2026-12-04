@@ -21,6 +21,8 @@ received, **explain** why its behaviour changed between two turns, and
 ## What works today
 
 - CLI chat against a local LLM via Ollama — no API keys, fully offline
+- **HTTP API (FastAPI)** exposing every CLI capability, with
+  interactive docs at `/docs`
 - Conversations persisted in SQLite, resumable from a numbered menu
   with timestamps and previews
 - **Per-reply context snapshots:** every reply is saved together with
@@ -35,8 +37,32 @@ received, **explain** why its behaviour changed between two turns, and
 - **Automatic extraction, user-approved:** `/extract` asks the model to
   suggest memories from what you said; nothing is saved until you
   `/accept` it, and `/reject` stops the same suggestion coming back
-- **Scoped memory:** a memory applies to every conversation by default,
-  or only to the current one with `here`
+- **Scoped memory:** a memory applies to every conversation by default
+  (`g1`, `g2`, …), or only to the current one with `here` (`1`, `2`, …)
+
+## Phase 5 (in progress): API layer
+
+KAMI's core now sits behind a service layer shared by the CLI and an
+HTTP API. Both interfaces call the same functions, so a rule fixed once
+holds everywhere — the GUI coming next will be built on this API.
+
+```
+CLI (chat.py) ─┐
+               ├─► service.py ─► SQLite / Ollama
+API (api.py) ──┘
+```
+
+What building it changed:
+
+- **Errors are typed, not printed.** The core raises `NotFound`,
+  `InvalidRequest`, `ModelUnavailable` or `EmptyReply`; the CLI prints
+  them, the API maps them to `404` / `400` / `502`.
+- **Row ids no longer leak.** Memories and suggestions are referred to
+  by scoped numbers that are stored and never reused, so a stale view
+  can't act on the wrong memory. Database ids stay internal.
+- **Context is data.** The context endpoint returns the snapshot and the
+  diff as JSON, including `context_usage` (prompt tokens / context
+  window), so a client can warn before replies get cut off.
 
 ## Milestone 2: Context Version Control
 
@@ -55,8 +81,8 @@ Context for [3] · qwen3.5:4b · 59 / 8,192 tokens · hash 8b2a484f
 You are a helpful assistant.
 
 -- Memories (2) --
- #8 Learning AI engineering through building projects.
- #9 mercedes and porsche i love most
+ [g8] Learning AI engineering through building projects.
+ [g9] mercedes and porsche i love most
 
 -- Messages (1) --
  [3] You:       what is my name? reply in one line.
@@ -105,8 +131,10 @@ What testing found with `llama3.2:3b`:
   rule against it.** A rule in the prompt is not a control; approval
   caught every case.
 
-KAMI has since moved to `qwen3.5:4b`, which copied far less in first
-tests.
+KAMI has since moved to `qwen3.5:4b`, which copies far less but misses
+more. On the extraction eval it scores **recall 5/9** with **2/2**
+no-fact cases clean: 4/4 on plainly stated facts, 1/5 when a fact
+shares a message with a request.
 
 ## Quickstart
 
@@ -132,21 +160,69 @@ schema changes. To use another Ollama model, set `KAMI_MODEL`.
 | `/include <n>`            | Put turn n back into context                          |
 | `/remember [here] <text>` | Store a memory (`here` = this conversation only)      |
 | `/memories`               | List memories visible here, with source and scope     |
-| `/forget <id>`            | Forget a memory                                       |
+| `/forget <ref>`           | Forget a memory, e.g. `/forget g2` or `/forget 1`     |
 | `/extract`                | Suggest memories from this conversation               |
 | `/pending`                | List suggestions waiting for a decision               |
-| `/accept <id> [here]`     | Save a suggestion (`here` = this conversation only)   |
-| `/reject <id>`            | Discard a suggestion and block it from returning      |
+| `/accept <n> [here]`      | Save a suggestion (`here` = this conversation only)   |
+| `/reject <n>`             | Discard a suggestion and block it from returning      |
 | `/help`                   | Show available commands                               |
 
 Anything not starting with `/` is sent to the model. Replies are
-numbered `[1]`, `[2]`, … per conversation; memories use `#id`.
+numbered `[1]`, `[2]`, … per conversation. Global memories are
+`g1`, `g2`, …; memories scoped to a conversation are `1`, `2`, … within
+it. Numbers are never reused after a memory is forgotten.
+
+## API
+
+```bash
+uvicorn api:app --reload
+# interactive docs: http://localhost:8000/docs
+```
+
+| Method      | Path                                           | Purpose                                  |
+| ----------- | ---------------------------------------------- | ---------------------------------------- |
+| GET         | `/health`                                      | API and model status (`ok` / `degraded`) |
+| GET, POST   | `/conversations`                               | List / create conversations              |
+| GET, POST   | `/conversations/{id}/messages`                 | History / send a message                 |
+| GET, POST   | `/memories`                                    | Global memories                          |
+| DELETE      | `/memories/{ref}`                              | Forget a global memory (`g1`)            |
+| GET, POST   | `/conversations/{id}/memories`                 | Memories visible in a conversation       |
+| DELETE      | `/conversations/{id}/memories/{ref}`           | Forget a memory (`g1` or `1`)            |
+| POST        | `/conversations/{id}/extract`                  | Propose memories (none become active)    |
+| GET         | `/conversations/{id}/suggestions`              | Pending suggestions                      |
+| POST        | `/conversations/{id}/suggestions/{ref}/accept` | Accept a suggestion                      |
+| POST        | `/conversations/{id}/suggestions/{ref}/reject` | Reject a suggestion                      |
+| GET         | `/conversations/{id}/context`                  | Latest turn's context snapshot and diff  |
+| GET         | `/conversations/{id}/turns/{n}/context`        | A specific turn's context                |
+| PUT, DELETE | `/conversations/{id}/turns/{n}/exclusion`      | Exclude / include a turn                 |
+
+Errors: `404` not found · `400` invalid request · `422` malformed body ·
+`502` model unavailable or empty reply. A failed turn saves nothing.
+
+![KAMI API docs in Swagger UI](docs/swagger.png)
+
+## Tests and evals
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q                        # API tests: temp database, mocked model, no Ollama
+python -m evals.run_extraction   # extraction recall against the local model
+```
+
+The tests lock in KAMI's guarantees: a failed turn saves nothing, no
+suggestion becomes active before it is accepted, memory numbers are
+never reused, and an excluded turn leaves the next context.
 
 ## Known limitations
 
 - Every active memory is injected on every turn, so a small model may
   work an unrelated memory into its replies. `/context` makes this
   visible; choosing which memories reach the model is later work.
+- There is no context budget yet. A long conversation can fill the
+  model's context window and its replies get cut off silently;
+  `context_usage` shows it, and `/exclude` frees space.
+- Extraction misses facts that share a message with a request
+  ("I'm a Real Madrid fan, reply in short").
 - Exclusion is per turn: a question and its reply go together.
 - Duplicates and rejected suggestions are matched exactly, so a
   reworded repeat can get through.
@@ -177,7 +253,10 @@ A few rules the context layer keeps:
   and its snapshot are written in one transaction, and only after a
   non-empty reply.
 - **Numbers never shift.** Turn numbers are derived from the full
-  history, so excluding a turn does not renumber the others.
+  history, and memory numbers are stored and never reused, so
+  excluding or forgetting something does not renumber anything else.
+- **One core, thin interfaces.** The CLI and the API both call
+  `service.py`; neither holds turn logic of its own.
 
 ## Roadmap
 
@@ -188,7 +267,7 @@ A few rules the context layer keeps:
 - [x] **Phase 4 — Context Version Control** · per-reply snapshots,
       inspection, changes between turns, and turn exclusion
       (Milestone 2, `v0.2.0`)
-- [ ] **Phase 5 — Visual Interface**
+- [ ] **Phase 5 — Visual Interface** · API layer done; GUI next
 - [ ] **Phase 6 — RAG**
 - [ ] **Phase 7 — Tools / Agents**
 - [ ] **Phase 8 — Evaluation**
@@ -196,4 +275,5 @@ A few rules the context layer keeps:
 
 ## Stack
 
-Python · SQLite · Ollama (qwen3.5:4b) · no external services
+Python · FastAPI · SQLite · Ollama (qwen3.5:4b) · pytest · no external
+services
