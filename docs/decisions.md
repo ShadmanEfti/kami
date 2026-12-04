@@ -661,3 +661,10 @@ kept the session; after restarting Ollama, the next message worked.
 
 - **Runtime vs dev dependencies.** `requirements.txt` runs KAMI; `requirements-dev.txt`
   adds test tooling. Users don't install pytest to use the app.
+
+- **Tests isolate state and the model.** Each test gets a temp SQLite file and a
+  mocked `call_model`; no Ollama, never touches `kami.db`. Runs in ~1s.
+- **Patch where used.** Mocks target `service.call_model` / `service.extract_candidates`
+  (the imported names), not their source modules.
+- **Tests lock in guarantees, not just routes.** Nothing saved on model failure,
+  nothing active before accept, numbers never reused, exclusion leaves context.
