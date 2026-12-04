@@ -649,3 +649,15 @@ kept the session; after restarting Ollama, the next message worked.
 - **Forget is a soft `DELETE`.** Deactivates, returns 204; keeps numbers non-reusable.
 - **Conversation check as a dependency.** One `Depends(conversation)` gives every
   conversation route its 404, with no repeated checks.
+
+- **Context view is public data.** Snapshots store internal ids; the API maps them to
+  turn numbers and memory refs. Old snapshots without refs return `null`, not a guess.
+- **`context_usage` exposed.** Prompt tokens / `num_ctx` per turn. First step on the
+  context-budget issue; the GUI can warn before replies truncate.
+- **Exclusion as a resource.** `PUT`/`DELETE …/exclusion` set and clear state;
+  idempotent, with a `changed` flag mirroring the CLI's "already excluded".
+- **One turn-numbering rule.** `turn_numbers()` is the source; CLI labels are built
+  from it.
+
+- **Runtime vs dev dependencies.** `requirements.txt` runs KAMI; `requirements-dev.txt`
+  adds test tooling. Users don't install pytest to use the app.
