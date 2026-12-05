@@ -668,3 +668,23 @@ kept the session; after restarting Ollama, the next message worked.
   (the imported names), not their source modules.
 - **Tests lock in guarantees, not just routes.** Nothing saved on model failure,
   nothing active before accept, numbers never reused, exclusion leaves context.
+
+## 2026-12-05 — Frontend: Vite + React + TypeScript
+
+FastAPI already owns the backend, so Next.js server features would duplicate it. Vite is lighter on an 8GB machine running a local model alongside it.
+
+## 2026-12-05 — Streaming: SSE over POST, read with fetch()
+
+Chat streaming is one-way (server → client), so SSE is simpler than WebSockets. Native EventSource is GET-only, so the client reads the POST response stream via fetch().
+
+## 2026-12-05 — Streamed turns are saved only on completion
+
+The turn and its context snapshot are written in one transaction after the final token, then a `done` event returns the turn number and token counts. An interrupted stream saves nothing, preserving the "turn saved whole or not at all" invariant.
+
+## 2026-12-05 — Frontend lives in `web/`, Vite proxy in dev
+
+One repo keeps backend and GUI in a single reviewable history. The Vite dev proxy forwards `/api` to FastAPI, so no CORS configuration is needed in development.
+
+## 2026-12-05 — Styling: Tailwind CSS
+
+Fast to produce a clean, consistent UI and widely used in industry. Single dependency, approved up front.
