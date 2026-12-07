@@ -39,6 +39,16 @@ pytest tests/test_api.py::test_name   # single test
 python -m evals.run_extraction
 ```
 
+Frontend (`web/`: Vite + React + TypeScript + Tailwind):
+
+```bash
+cd web
+npm install
+npm run dev      # dev server; proxies /api -> http://localhost:8000 (start the API first)
+npm run build    # type-check (tsc -b) + production build
+npm run lint     # eslint
+```
+
 `requirements.txt` is what KAMI needs to run; `requirements-dev.txt` adds
 pytest/httpx and installs on top of it. There is no lint/format tooling
 configured.
