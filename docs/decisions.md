@@ -606,8 +606,9 @@ kept the session; after restarting Ollama, the next message worked.
 - **Extraction recall.** Baseline (qwen3.5:4b): recall 5/9, no-fact cases 2/2.
   Clean statements 4/4; facts mixed with requests 1/5. Pipeline and filtering
   verified correct; prompt rules didn't help. Revisit in the model comparison.
-- **Empty conversations.** Starting a chat creates a row even if no message is
-  sent. Fix with lazy creation when the GUI's "New chat" is built.
+- **Empty conversations.** ~~Starting a chat creates a row even if no message is
+  sent.~~ **Resolved 2026-12-08:** the GUI's "New chat" opens an empty chat
+  without creating anything; `createConversation()` runs on the first send.
 
 **Deferred to next Day:** streaming (SSE vs. request/response), frontend framework
 (Next.js vs. Vite). Tag v0.3.0 when the GUI ships, not before.
@@ -688,3 +689,7 @@ One repo keeps backend and GUI in a single reviewable history. The Vite dev prox
 ## 2026-12-05 — Styling: Tailwind CSS
 
 Fast to produce a clean, consistent UI and widely used in industry. Single dependency, approved up front.
+
+## 2026-12-07 — Replies render as plain text for now
+
+Markdown rendering needs an extra dependency; plain text with preserved line breaks is readable and keeps the GUI dependency-free. Revisit after the core panels ship.
