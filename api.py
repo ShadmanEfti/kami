@@ -2,7 +2,8 @@ import db
 import llm
 import service
 from config import MODEL
-from fastapi.responses import JSONResponse
+import json
+from fastapi.responses import JSONResponse, StreamingResponse
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Response
 from errors import ServiceError, NotFound, InvalidRequest, ModelUnavailable, EmptyReply
@@ -48,6 +49,11 @@ def conversation(conversation_id: int) -> int:
 async def service_error(request, exc):
     return JSONResponse(status_code=STATUS.get(type(exc), 500), content={"detail": str(exc)})
 
+def sse(events):
+    """Format (event, data) pairs as Server-Sent Events."""
+    for name, data in events:
+        yield f"event: {name}\ndata: {json.dumps(data)}\n\n"
+
 # ---- Health ----
 
 @app.get("/health", response_model=Health, tags=["Health"])
@@ -72,6 +78,26 @@ def get_messages(conversation_id: int):
 @app.post("/conversations/{conversation_id}/messages", response_model=TurnResult, tags=["Conversations"])
 def send_message(conversation_id: int, body: SendMessage):
     return service.send_message(conversation_id, body.content)
+
+@app.post(
+    "/conversations/{conversation_id}/messages/stream",
+    response_class=StreamingResponse,
+    tags=["Conversations"],
+    description=(
+        "Send a message and stream the reply as Server-Sent Events. Events: "
+        "`token` {text}, `done` {turn, prompt_tokens, reply_tokens}, "
+        "`error` {type, message}. The turn is saved only after `done`; after an "
+        "`error` nothing is saved. An unknown conversation (404) or blank text "
+        "(400) is returned as a normal error before streaming starts."
+    ),
+)
+def stream_message(conversation_id: int, body: SendMessage):
+    events = service.stream_message(conversation_id, body.content)
+    return StreamingResponse(
+        sse(events),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 # ---- Memories ----
 
