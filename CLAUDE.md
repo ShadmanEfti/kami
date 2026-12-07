@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Never expose DB ids to users (turn numbers [n], memory numbers g1/1..n).
 - Run `pytest -q` after backend changes; all tests must pass.
 - Prefer small, reviewable diffs. Explain non-obvious changes in plain words.
+- Edit files with the Edit tool, never via shell or Python scripts.
 
 ## What this is
 
