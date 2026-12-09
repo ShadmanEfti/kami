@@ -165,16 +165,26 @@ def get_context_view(conversation_id, turn=None):
     tokens = snap.get("prompt_tokens")
     limit = snap["options"].get("num_ctx")
 
+    # Earlier turns absent from the stored messages were excluded when this
+    # reply was made (build_context() drops nothing else). Read from the
+    # snapshot, not today's exclusions, so it stays the record of that time.
+    sent = {numbers[m["id"]] for m in snap["messages"]}
+    excluded = [t for t in range(1, ctx["turn"]) if t not in sent]
+
     view = {
         "turn": ctx["turn"],
         "model": snap["model"],
         "prompt_tokens": tokens,
+        "reply_tokens": snap.get("reply_tokens"),
         "context_limit": limit,
         "context_usage": round(tokens / limit, 3) if tokens and limit else None,
+        "options": snap["options"],
         "payload_hash": snap["payload_hash"],
+        "payload": snap["payload"],
         "system_prompt": snap["system_prompt"],
         "memories": [mem(m) for m in snap["memories"]],
         "messages": [msg(m) for m in snap["messages"]],
+        "excluded_turns": excluded,
         "diff": None,
     }
 
@@ -186,9 +196,12 @@ def get_context_view(conversation_id, turn=None):
             "memories_added": [mem(m) for m in d["memories_added"]],
             "memories_removed": [mem(m) for m in d["memories_removed"]],
             "messages_added": [msg(m) for m in d["messages_added"]],
+            "messages_grown": [msg(m) for m in d["messages_grown"]],
+            "messages_restored": [msg(m) for m in d["messages_restored"]],
             "messages_removed": [msg(m) for m in d["messages_removed"]],
             "expected_growth": d["expected_growth"],
             "system_changed": d["system_changed"],
+            "system_change": d["system_change"],
             "model_changed": d["model"][0] != d["model"][1],
             "options_changed": d["options_changed"],
         }

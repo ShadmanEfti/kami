@@ -73,9 +73,17 @@ class ContextDiff(BaseModel):
     memories_added: list[SnapshotMemory]
     memories_removed: list[SnapshotMemory]
     messages_added: list[SnapshotMessage]
+    # messages_added split: expected growth (previous reply + new question)
+    # vs. turns included again.
+    messages_grown: list[SnapshotMessage]
+    messages_restored: list[SnapshotMessage]
+    # Only cause is exclusion.
     messages_removed: list[SnapshotMessage]
     expected_growth: bool
     system_changed: bool
+    # "memories": prompt appeared/disappeared with the memory set;
+    # "instruction": the instruction text itself changed.
+    system_change: Optional[Literal["memories","instruction"]]
     model_changed: bool
     options_changed: bool
 
@@ -83,12 +91,17 @@ class ContextView(BaseModel):
     turn: int
     model: str
     prompt_tokens: Optional[int]
+    reply_tokens: Optional[int]
     context_limit: Optional[int]
     context_usage: Optional[float]
+    options: dict
     payload_hash: str
+    payload: list[dict]
     system_prompt: Optional[str]
     memories: list[SnapshotMemory]
     messages: list[SnapshotMessage]
+    # Earlier turns not sent with this reply (excluded at the time).
+    excluded_turns: list[int]
     diff: Optional[ContextDiff]
 
 class ExclusionResult(BaseModel):

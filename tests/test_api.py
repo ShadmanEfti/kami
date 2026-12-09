@@ -116,6 +116,72 @@ def test_excluded_turn_leaves_next_context(client, conv):
     assert all(m["turn"] != 1 for m in view["messages"])
     assert any(m["turn"] == 1 for m in view["diff"]["messages_removed"])
 
+def _turns(msgs):
+    return [(m["turn"], m["role"]) for m in msgs]
+
+def test_diff_separates_growth_from_exclusion_and_reinclusion(client, conv):
+    send(client, conv, "first")
+    send(client, conv, "second")
+    client.put(f"/conversations/{conv}/turns/1/exclusion")
+    send(client, conv, "third")
+
+    d = client.get(f"/conversations/{conv}/context").json()["diff"]
+    assert _turns(d["messages_removed"]) == [(1, "user"), (1, "assistant")]
+    assert _turns(d["messages_grown"]) == [(2, "assistant"), (3, "user")]
+    assert d["messages_restored"] == []
+    assert d["expected_growth"] is False
+
+    client.delete(f"/conversations/{conv}/turns/1/exclusion")
+    send(client, conv, "fourth")
+
+    d = client.get(f"/conversations/{conv}/context").json()["diff"]
+    assert _turns(d["messages_restored"]) == [(1, "user"), (1, "assistant")]
+    assert _turns(d["messages_grown"]) == [(3, "assistant"), (4, "user")]
+    assert d["messages_removed"] == []
+
+def test_normal_turn_is_expected_growth_only(client, conv):
+    send(client, conv, "first")
+    send(client, conv, "second")
+    d = client.get(f"/conversations/{conv}/context").json()["diff"]
+    assert d["expected_growth"] is True
+    assert _turns(d["messages_grown"]) == [(1, "assistant"), (2, "user")]
+    assert d["messages_restored"] == [] and d["messages_removed"] == []
+    assert d["system_change"] is None
+
+def test_first_memory_is_a_memory_change_not_an_instruction_change(client, conv):
+    send(client, conv, "first")
+    client.post("/memories", json={"content": "User likes tea."})
+    send(client, conv, "second")
+
+    d = client.get(f"/conversations/{conv}/context").json()["diff"]
+    assert d["system_changed"] is True
+    assert d["system_change"] == "memories"
+    assert [m["ref"] for m in d["memories_added"]] == ["g1"]
+
+def test_excluded_turns_are_the_stored_record(client, conv):
+    send(client, conv, "first")
+    send(client, conv, "second")
+    client.put(f"/conversations/{conv}/turns/1/exclusion")
+    send(client, conv, "third")
+    assert client.get(f"/conversations/{conv}/turns/3/context").json()["excluded_turns"] == [1]
+
+    client.delete(f"/conversations/{conv}/turns/1/exclusion")
+    send(client, conv, "fourth")
+    assert client.get(f"/conversations/{conv}/turns/4/context").json()["excluded_turns"] == []
+    # Re-including today doesn't rewrite what [3] was sent.
+    assert client.get(f"/conversations/{conv}/turns/3/context").json()["excluded_turns"] == [1]
+
+def test_context_view_exposes_stored_payload_tokens_and_options(client, conv):
+    client.post("/memories", json={"content": "User likes tea."})
+    send(client, conv, "hi")
+    view = client.get(f"/conversations/{conv}/context").json()
+
+    assert view["reply_tokens"] == 2
+    assert "num_ctx" in view["options"]
+    assert [m["role"] for m in view["payload"]] == ["system", "user"]
+    assert "User likes tea." in view["payload"][0]["content"]
+    assert view["payload"][1] == {"role": "user", "content": "hi"}
+
 def test_include_restores_turn(client, conv):
     send(client, conv, "first")
     client.put(f"/conversations/{conv}/turns/1/exclusion")
