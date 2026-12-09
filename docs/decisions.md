@@ -693,3 +693,19 @@ Fast to produce a clean, consistent UI and widely used in industry. Single depen
 ## 2026-12-07 — Replies render as plain text for now
 
 Markdown rendering needs an extra dependency; plain text with preserved line breaks is readable and keeps the GUI dependency-free. Revisit after the core panels ship.
+
+## 2026-12-08 — Context panel follows the latest turn unless pinned
+
+The panel updates to each new reply by default; clicking a reply's context action pins that turn until unpinned. Keeps the live view useful without losing the ability to inspect history.
+
+## 2026-12-08 — Context panel renders the stored snapshot only
+
+The panel reads the saved snapshot and its diff from the API and never rebuilds context on the client, so it always shows what the model actually saw at that turn.
+
+## 2026-12-08 — Context panel is read-only in this block
+
+Inspection ships first; exclusion and memory controls are added separately to keep each change small and reviewable.
+
+## 2026-12-08 — ContextView exposes stored reply tokens, options and payload
+
+These fields were already saved in each snapshot; returning them lets the GUI show the exact request without rebuilding it. Read-only pass-through, no schema change.

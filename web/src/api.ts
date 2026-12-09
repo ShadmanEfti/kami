@@ -30,6 +30,63 @@ export interface TurnResult {
   reply_tokens: number | null
 }
 
+// Context view: the stored snapshot for one reply, plus its diff against the
+// previous reply. Every classification here is made by the backend.
+
+export interface SnapshotMemory {
+  /** g1.. (global) or 1.. (conversation); null on snapshots older than refs. */
+  ref: string | null
+  content: string
+}
+
+export interface SnapshotMessage {
+  turn: number
+  role: string
+  content: string
+}
+
+export interface TokenChange {
+  before: number | null
+  after: number | null
+}
+
+export interface ContextDiff {
+  previous_turn: number
+  tokens: TokenChange
+  memories_added: SnapshotMemory[]
+  memories_removed: SnapshotMemory[]
+  messages_added: SnapshotMessage[]
+  /** Expected growth: previous reply + new question. */
+  messages_grown: SnapshotMessage[]
+  /** Turns included again. */
+  messages_restored: SnapshotMessage[]
+  /** Turns excluded. */
+  messages_removed: SnapshotMessage[]
+  expected_growth: boolean
+  system_changed: boolean
+  system_change: 'memories' | 'instruction' | null
+  model_changed: boolean
+  options_changed: boolean
+}
+
+export interface ContextView {
+  turn: number
+  model: string
+  prompt_tokens: number | null
+  reply_tokens: number | null
+  context_limit: number | null
+  context_usage: number | null
+  options: Record<string, unknown>
+  payload_hash: string
+  payload: unknown[]
+  system_prompt: string | null
+  memories: SnapshotMemory[]
+  messages: SnapshotMessage[]
+  /** Earlier turns not sent with this reply (excluded at the time). */
+  excluded_turns: number[]
+  diff: ContextDiff | null
+}
+
 // Stream payloads (documented on the /messages/stream route).
 export interface DoneEvent {
   turn: number
@@ -99,6 +156,18 @@ export function createConversation(): Promise<ConversationCreated> {
 
 export function getMessages(conversationId: number): Promise<Message[]> {
   return request(`/conversations/${conversationId}/messages`)
+}
+
+// ---- Context (stored snapshots; never rebuilt on the client) ----
+
+/** The latest reply's context. 404 when the conversation has no reply yet. */
+export function getContext(conversationId: number): Promise<ContextView> {
+  return request(`/conversations/${conversationId}/context`)
+}
+
+/** A specific reply's context, by its per-conversation turn number. */
+export function getTurnContext(conversationId: number, turn: number): Promise<ContextView> {
+  return request(`/conversations/${conversationId}/turns/${turn}/context`)
 }
 
 // ---- Streaming ----

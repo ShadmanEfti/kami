@@ -9,6 +9,7 @@ import {
   type Message,
 } from './api'
 import Composer from './components/Composer'
+import ContextPanel from './components/ContextPanel'
 import ErrorBanner from './components/ErrorBanner'
 import MessageList from './components/MessageList'
 import Sidebar from './components/Sidebar'
@@ -29,6 +30,10 @@ function App() {
   const [streamed, setStreamed] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Context panel: a pinned turn, or null to follow the latest reply.
+  const [pinnedTurn, setPinnedTurn] = useState<number | null>(null)
+  // Bumped after each saved reply so a following panel refetches.
+  const [contextVersion, setContextVersion] = useState(0)
   const abortRef = useRef<AbortController | null>(null)
   // Bumped on every selection change so late responses for an old view are ignored.
   const viewRef = useRef(0)
@@ -55,6 +60,7 @@ function App() {
     setStreamed('')
     setError(null)
     setMessages([])
+    setPinnedTurn(null)
   }
 
   async function select(id: number) {
@@ -136,6 +142,7 @@ function App() {
           } catch (e) {
             setError(describeError(e as Error))
           }
+          setContextVersion((v) => v + 1)
           void refreshConversations()
         },
         onError: (err) => {
@@ -178,6 +185,8 @@ function App() {
               pendingUser={pendingUser}
               streamed={streamed}
               streaming={streaming}
+              pinnedTurn={pinnedTurn}
+              onShowContext={setPinnedTurn}
             />
             {error && <ErrorBanner message={error} />}
             <Composer
@@ -196,8 +205,12 @@ function App() {
         )}
       </main>
 
-      {/* Reserved for the context panel (next step). */}
-      <aside className="hidden w-80 shrink-0 border-l border-neutral-200 lg:block" />
+      <ContextPanel
+        conversationId={selectedId}
+        pinnedTurn={pinnedTurn}
+        version={contextVersion}
+        onUnpin={() => setPinnedTurn(null)}
+      />
     </div>
   )
 }

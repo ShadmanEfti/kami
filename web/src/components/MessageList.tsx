@@ -9,13 +9,23 @@ interface Props {
   /** The assistant reply as it streams in. */
   streamed: string
   streaming: boolean
+  /** Turn pinned in the context panel, if any. */
+  pinnedTurn: number | null
+  onShowContext: (turn: number) => void
 }
 
 // Within this many px of the bottom counts as "following" the stream.
 const NEAR_BOTTOM_PX = 80
 
 // Mount with `key` set to the conversation so scroll-following resets on switch.
-export default function MessageList({ messages, pendingUser, streamed, streaming }: Props) {
+export default function MessageList({
+  messages,
+  pendingUser,
+  streamed,
+  streaming,
+  pinnedTurn,
+  onShowContext,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const followRef = useRef(true)
@@ -40,6 +50,8 @@ export default function MessageList({ messages, pendingUser, streamed, streaming
             content={m.content}
             turn={m.role === 'assistant' ? m.turn : undefined}
             excluded={m.excluded}
+            pinned={m.role === 'assistant' && m.turn === pinnedTurn}
+            onShowContext={m.role === 'assistant' ? () => onShowContext(m.turn) : undefined}
           />
         ))}
         {pendingUser !== null && <MessageBubble role="user" content={pendingUser} />}
