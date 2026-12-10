@@ -610,8 +610,8 @@ kept the session; after restarting Ollama, the next message worked.
   sent.~~ **Resolved 2026-12-08:** the GUI's "New chat" opens an empty chat
   without creating anything; `createConversation()` runs on the first send.
 
-**Deferred to next Day:** streaming (SSE vs. request/response), frontend framework
-(Next.js vs. Vite). Tag v0.3.0 when the GUI ships, not before.
+**Resolved 2026-12-05:** streaming (SSE over POST) and frontend (Vite + React + TS);
+see the entries below. Tag v0.3.0 when the GUI ships, not before.
 
 - **Scoped display numbers for memories.** Conversation memories are numbered
   1..n per conversation; global memories `g1..gn`; suggestions 1..n per
@@ -706,6 +706,32 @@ The panel reads the saved snapshot and its diff from the API and never rebuilds 
 
 Inspection ships first; exclusion and memory controls are added separately to keep each change small and reviewable.
 
-## 2026-12-08 — ContextView exposes stored reply tokens, options and payload
+## 2026-12-08 — Diff classification lives in the backend
 
-These fields were already saved in each snapshot; returning them lets the GUI show the exact request without rebuilding it. Read-only pass-through, no schema change.
+diff_snapshots() now separates expected growth from restored turns and reports why the system prompt changed. The CLI and GUI render the same classified diff, so they can never disagree about what changed.
+
+## 2026-12-08 — ContextView exposes stored reply tokens, options, payload and excluded turns
+
+These were already saved in each snapshot; returning them lets the GUI show the exact request without rebuilding it. Read-only pass-through, no schema change.
+
+## 2026-12-09 — Memory controls live in a tab beside the context panel
+
+The right column switches between Context and Memory, keeping the three-column layout. Forget uses an inline confirmation instead of a browser dialog.
+
+## 2026-12-09 — Control changes apply from the next reply
+
+Forgetting a memory or excluding a turn never alters past snapshots; the effect appears in the next reply's snapshot and its diff. The GUI states this explicitly so stored history is not mistaken for a stale view.
+
+## 2026-12-10 — Chat-scoped memories need a saved conversation
+
+A draft chat has no conversation row until the first send, so only global memories can be added before then. Accepted trade-off of lazy conversation creation; avoids reintroducing empty conversations.
+
+## 2026-12-10 — Open conversation is kept in the URL; integer ids stay
+
+The GUI stores the open conversation as `?c=<id>`, so reload, bookmarks and back/forward keep the view. Integer ids are acceptable for a single-user local tool: the URL is a lookup key, not a user-facing number. Switching to opaque ids remains a one-function change in `_require_conversation()`.
+
+## 2026-12-10 — Chat-scoped memories need a saved conversation
+
+A draft chat has no conversation row until the first send, so only global memories can be added before then. Accepted trade-off of lazy conversation creation; avoids reintroducing empty conversations.
+
+Revisit: let adding a chat-scoped memory in a draft create the conversation, so a chat is created by its first message or its first scoped memory.

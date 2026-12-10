@@ -10,6 +10,8 @@ interface Props {
   pinned?: boolean
   /** Pin this reply in the context panel (saved assistant replies only). */
   onShowContext?: () => void
+  /** Exclude this reply (and its question) from future requests, or include it again. */
+  onToggleExclude?: () => void
 }
 
 export default function MessageBubble({
@@ -20,6 +22,7 @@ export default function MessageBubble({
   live,
   pinned,
   onShowContext,
+  onToggleExclude,
 }: Props) {
   const isUser = role === 'user'
   return (
@@ -45,6 +48,19 @@ export default function MessageBubble({
                 }`}
               >
                 context
+              </button>
+            )}
+            {onToggleExclude && (
+              <button
+                onClick={onToggleExclude}
+                title={
+                  excluded
+                    ? 'Send this turn to the model again from the next reply'
+                    : 'Keep this turn out of the next replies'
+                }
+                className="rounded px-1.5 py-0.5 opacity-0 hover:bg-neutral-100 focus:opacity-100 group-hover:opacity-100"
+              >
+                {excluded ? 'include' : 'exclude'}
               </button>
             )}
           </div>

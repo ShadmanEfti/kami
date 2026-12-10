@@ -87,6 +87,33 @@ export interface ContextView {
   diff: ContextDiff | null
 }
 
+export type Scope = 'global' | 'conversation'
+
+export interface Memory {
+  /** g1.. (global) or 1.. (this conversation). Never a database id. */
+  ref: string
+  scope: string
+  content: string
+  source: string
+  created_at: string
+}
+
+export interface MemoryRef {
+  ref: string
+}
+
+export interface Suggestion {
+  ref: string
+  content: string
+  scope: string
+}
+
+export interface ExclusionResult {
+  turn: number
+  excluded: boolean
+  changed: boolean
+}
+
 // Stream payloads (documented on the /messages/stream route).
 export interface DoneEvent {
   turn: number
@@ -143,6 +170,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
+/** For routes that answer 204 No Content. */
+async function requestNoContent(path: string, init?: RequestInit): Promise<void> {
+  const res = await fetch(BASE + path, init)
+  if (!res.ok) throw await toApiError(res)
+}
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
+
 // ---- Conversations ----
 
 export function listConversations(limit?: number): Promise<ConversationSummary[]> {
@@ -168,6 +203,83 @@ export function getContext(conversationId: number): Promise<ContextView> {
 /** A specific reply's context, by its per-conversation turn number. */
 export function getTurnContext(conversationId: number, turn: number): Promise<ContextView> {
   return request(`/conversations/${conversationId}/turns/${turn}/context`)
+}
+
+// ---- Memories ----
+// With no conversation (null) these use the global routes.
+
+/** Global memories, plus the conversation's own when one is given. */
+export function listMemories(conversationId: number | null): Promise<Memory[]> {
+  return request(conversationId === null ? '/memories' : `/conversations/${conversationId}/memories`)
+}
+
+export function addMemory(
+  conversationId: number | null,
+  content: string,
+  scope: Scope,
+): Promise<MemoryRef> {
+  if (conversationId === null) {
+    return request('/memories', {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ content }),
+    })
+  }
+  return request(`/conversations/${conversationId}/memories`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ content, scope }),
+  })
+}
+
+export function forgetMemory(conversationId: number | null, ref: string): Promise<void> {
+  const path =
+    conversationId === null
+      ? `/memories/${encodeURIComponent(ref)}`
+      : `/conversations/${conversationId}/memories/${encodeURIComponent(ref)}`
+  return requestNoContent(path, { method: 'DELETE' })
+}
+
+// ---- Suggestions (proposed by the model; nothing is a memory until accepted) ----
+
+/** Calls the model, so it can take a while. */
+export function extractSuggestions(conversationId: number): Promise<Suggestion[]> {
+  return request(`/conversations/${conversationId}/extract`, { method: 'POST' })
+}
+
+export function listSuggestions(conversationId: number): Promise<Suggestion[]> {
+  return request(`/conversations/${conversationId}/suggestions`)
+}
+
+export function acceptSuggestion(
+  conversationId: number,
+  ref: string,
+  scope: Scope,
+): Promise<MemoryRef> {
+  return request(`/conversations/${conversationId}/suggestions/${encodeURIComponent(ref)}/accept`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ scope }),
+  })
+}
+
+export function rejectSuggestion(conversationId: number, ref: string): Promise<void> {
+  return requestNoContent(
+    `/conversations/${conversationId}/suggestions/${encodeURIComponent(ref)}/reject`,
+    { method: 'POST' },
+  )
+}
+
+// ---- Turn exclusion ----
+
+export function setTurnExcluded(
+  conversationId: number,
+  turn: number,
+  excluded: boolean,
+): Promise<ExclusionResult> {
+  return request(`/conversations/${conversationId}/turns/${turn}/exclusion`, {
+    method: excluded ? 'PUT' : 'DELETE',
+  })
 }
 
 // ---- Streaming ----

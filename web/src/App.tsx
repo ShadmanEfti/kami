@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+
 import {
+  ApiError,
   createConversation,
   getMessages,
   listConversations,
+  setTurnExcluded,
   streamMessage,
   StreamError,
   type ConversationSummary,
   type Message,
 } from './api'
+import {
+  hasConversationParam,
+  readConversationId,
+  writeConversationUrl,
+} from './conversationUrl'
 import Composer from './components/Composer'
-import ContextPanel from './components/ContextPanel'
 import ErrorBanner from './components/ErrorBanner'
 import MessageList from './components/MessageList'
+import RightPanel from './components/RightPanel'
 import Sidebar from './components/Sidebar'
 
 function describeError(err: Error): string {
@@ -52,7 +60,7 @@ function App() {
   }, [refreshConversations])
 
   /** Leave the current view: drop any in-flight stream and live state. */
-  function leaveView() {
+  const leaveView = useCallback(() => {
     viewRef.current += 1
     abortRef.current?.abort()
     setStreaming(false)
@@ -61,25 +69,64 @@ function App() {
     setError(null)
     setMessages([])
     setPinnedTurn(null)
-  }
+  }, [])
 
-  async function select(id: number) {
-    leaveView()
-    const view = viewRef.current
-    setDraft(false)
-    setSelectedId(id)
-    try {
-      const loaded = await getMessages(id)
-      if (view === viewRef.current) setMessages(loaded)
-    } catch (e) {
-      if (view === viewRef.current) setError(describeError(e as Error))
+  /** Open a conversation. `push` (user click) adds a history entry; `none`
+   *  (page load, back/forward) leaves the URL alone since it already names it.
+   *  A 404 falls back to home and cleans the URL. */
+  const select = useCallback(
+    async (id: number, history: 'push' | 'none' = 'push') => {
+      leaveView()
+      const view = viewRef.current
+      setDraft(false)
+      setSelectedId(id)
+      if (history === 'push') writeConversationUrl(id, 'push')
+      try {
+        const loaded = await getMessages(id)
+        if (view === viewRef.current) setMessages(loaded)
+      } catch (e) {
+        if (view !== viewRef.current) return
+        if (e instanceof ApiError && e.status === 404) {
+          setSelectedId(null)
+          writeConversationUrl(null, 'replace')
+          if (history === 'push') setError(describeError(e))
+        } else {
+          setError(describeError(e as Error))
+        }
+      }
+    },
+    [leaveView],
+  )
+
+  // Open the conversation named by the URL on load, and follow back/forward.
+  useEffect(() => {
+    const id = readConversationId()
+    if (id !== null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load from the URL
+      void select(id, 'none')
+    } else if (hasConversationParam()) {
+      writeConversationUrl(null, 'replace') // ?c=garbage
     }
-  }
+
+    function onPopState() {
+      const target = readConversationId()
+      if (target === null) {
+        leaveView()
+        setSelectedId(null)
+        setDraft(false)
+      } else {
+        void select(target, 'none')
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [select, leaveView])
 
   function newChat() {
     leaveView()
     setSelectedId(null)
     setDraft(true)
+    writeConversationUrl(null, 'push')
   }
 
   async function send() {
@@ -122,6 +169,7 @@ function App() {
       }
       setSelectedId(conversationId)
       setDraft(false)
+      writeConversationUrl(conversationId, 'push')
     }
 
     const id = conversationId
@@ -156,6 +204,22 @@ function App() {
     if (view === viewRef.current && !controller.signal.aborted) setStreaming(false)
   }
 
+  /** Exclude/include a turn, then reload messages so the dimming is the server's.
+   *  Past context snapshots are not refetched: the effect shows up with the next reply. */
+  async function toggleExclusion(turn: number, exclude: boolean) {
+    if (selectedId === null) return
+    const id = selectedId
+    const view = viewRef.current
+    setError(null)
+    try {
+      await setTurnExcluded(id, turn, exclude)
+      const saved = await getMessages(id)
+      if (view === viewRef.current) setMessages(saved)
+    } catch (e) {
+      if (view === viewRef.current) setError(describeError(e as Error))
+    }
+  }
+
   function stop() {
     abortRef.current?.abort()
     setStreaming(false)
@@ -187,6 +251,7 @@ function App() {
               streaming={streaming}
               pinnedTurn={pinnedTurn}
               onShowContext={setPinnedTurn}
+              onToggleExclude={(turn, exclude) => void toggleExclusion(turn, exclude)}
             />
             {error && <ErrorBanner message={error} />}
             <Composer
@@ -205,7 +270,7 @@ function App() {
         )}
       </main>
 
-      <ContextPanel
+      <RightPanel
         conversationId={selectedId}
         pinnedTurn={pinnedTurn}
         version={contextVersion}

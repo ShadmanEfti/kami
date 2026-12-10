@@ -3,6 +3,7 @@ import { ApiError, getContext, getTurnContext, type ContextView } from '../api'
 import CollapsibleSection from './CollapsibleSection'
 import ContextChanges from './ContextChanges'
 import ContextHeader from './ContextHeader'
+import Notice from './Notice'
 import SnapshotMessages from './SnapshotMessages'
 import TruncatedText from './TruncatedText'
 
@@ -21,21 +22,6 @@ interface Result {
   conversationId: number
   view?: ContextView
   error?: Error
-}
-
-function Notice({ children, tone = 'muted' }: { children: string; tone?: 'muted' | 'error' }) {
-  return (
-    <p
-      role={tone === 'error' ? 'alert' : undefined}
-      className={`m-4 rounded-md px-3 py-2 text-sm ${
-        tone === 'error'
-          ? 'border border-red-200 bg-red-50 text-red-700'
-          : 'text-neutral-500'
-      }`}
-    >
-      {children}
-    </p>
-  )
 }
 
 /** Read-only view of the stored context snapshot for one reply.
@@ -147,12 +133,5 @@ export default function ContextPanel({ conversationId, pinnedTurn, version, onUn
     )
   }
 
-  return (
-    <aside className="hidden w-96 shrink-0 flex-col border-l border-neutral-200 lg:flex">
-      <div className="border-b border-neutral-200 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-        Context
-      </div>
-      <div className="flex-1 overflow-y-auto">{body}</div>
-    </aside>
-  )
+  return <>{body}</>
 }

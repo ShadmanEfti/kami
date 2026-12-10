@@ -12,6 +12,7 @@ interface Props {
   /** Turn pinned in the context panel, if any. */
   pinnedTurn: number | null
   onShowContext: (turn: number) => void
+  onToggleExclude: (turn: number, exclude: boolean) => void
 }
 
 // Within this many px of the bottom counts as "following" the stream.
@@ -25,6 +26,7 @@ export default function MessageList({
   streaming,
   pinnedTurn,
   onShowContext,
+  onToggleExclude,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -52,6 +54,9 @@ export default function MessageList({
             excluded={m.excluded}
             pinned={m.role === 'assistant' && m.turn === pinnedTurn}
             onShowContext={m.role === 'assistant' ? () => onShowContext(m.turn) : undefined}
+            onToggleExclude={
+              m.role === 'assistant' ? () => onToggleExclude(m.turn, !m.excluded) : undefined
+            }
           />
         ))}
         {pendingUser !== null && <MessageBubble role="user" content={pendingUser} />}
