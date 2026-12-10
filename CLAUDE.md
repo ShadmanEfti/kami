@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Never expose DB ids to users (turn numbers [n], memory numbers g1/1..n).
 - Run `pytest -q` after backend changes; all tests must pass.
 - Prefer small, reviewable diffs. Explain non-obvious changes in plain words.
+- Edit files with the Edit tool, never via shell or Python scripts.
 
 ## What this is
 
@@ -36,6 +37,16 @@ pytest tests/test_api.py::test_name   # single test
 
 # Extraction eval against the real local model (needs Ollama running)
 python -m evals.run_extraction
+```
+
+Frontend (`web/`: Vite + React + TypeScript + Tailwind):
+
+```bash
+cd web
+npm install
+npm run dev      # dev server; proxies /api -> http://localhost:8000 (start the API first)
+npm run build    # type-check (tsc -b) + production build
+npm run lint     # eslint
 ```
 
 `requirements.txt` is what KAMI needs to run; `requirements-dev.txt` adds

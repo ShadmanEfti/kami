@@ -32,6 +32,19 @@ def _one_line(text,width=80):
     text=" ".join(text.split())
     return text if len(text)<=width else text[:width-1]+"..."
 
+def _system_change(old,new):
+    """None, "memories" or "instruction".
+
+    The stored system prompt is the instruction when memories were sent and
+    None when none were, so it appears/disappears with the memory set. That
+    case is "memories"; only a different instruction text is "instruction"."""
+    before,after=old["system_prompt"],new["system_prompt"]
+    if before==after:
+        return None
+    if (before is None)!=(after is None) and bool(old["memories"])!=bool(new["memories"]):
+        return "memories"
+    return "instruction"
+
 def diff_snapshots(old,new):
     old_mem={m["id"]:m for m in old["memories"]}
     new_mem={m["id"]:m for m in new["memories"]}
@@ -39,15 +52,28 @@ def diff_snapshots(old,new):
     new_msg={m["id"]:m for m in new["messages"]}
 
     added=[m for i,m in new_msg.items() if i not in old_msg]
-    tail=new["messages"][-2:]
+    # build_context() filters history only by exclusion, so a removed message
+    # always means its turn was excluded.
+    removed=[m for i,m in old_msg.items() if i not in new_msg]
+
+    # Expected growth: the previous turn's own reply plus the new question.
+    # Any other added message is a turn that was included again.
+    expected={old.get("reply_message_id")}
+    if new["messages"] and new["messages"][-1]["role"]=="user":
+        expected.add(new["messages"][-1]["id"])
+    grown=[m for m in added if m["id"] in expected]
+    restored=[m for m in added if m["id"] not in expected]
 
     return {
         "memories_added":  [m for i,m in new_mem.items() if i not in old_mem],
         "memories_removed":[m for i,m in old_mem.items() if i not in new_mem],
         "messages_added":  added,
-        "messages_removed":[m for i,m in old_msg.items() if i not in new_msg],
-        "expected_growth": added==tail and [m["role"] for m in tail]==["assistant","user"],
+        "messages_grown":  grown,
+        "messages_restored":restored,
+        "messages_removed":removed,
+        "expected_growth": not restored and not removed,
         "system_changed":  old["system_prompt"]!=new["system_prompt"],
+        "system_change":   _system_change(old,new),
         "model":           (old["model"],new["model"]),
         "options_changed": old["options"]!=new["options"],
         "tokens":          (old.get("prompt_tokens"),new.get("prompt_tokens"))
@@ -116,17 +142,18 @@ def format_changes(diff,labels,prev_turn):
     for m in diff["memories_removed"]:
         lines.append(f" memory    - [{m.get('ref',f'#{m['id']}')}]  {_one_line(m['content'])}")
 
-    if diff["expected_growth"]:
-        lines.append(f" messages  +2 (normal growth: [{prev_turn}] reply, [{prev_turn+1}] You)")
-    else:
-        for m in diff["messages_added"]:
-            lines.append(f" messages  + {labels[m['id']]}: {_one_line(m['content'])}")
+    grown=diff["messages_grown"]
+    if grown:
+        names=", ".join(labels[m["id"]] for m in grown)
+        lines.append(f" messages  +{len(grown)} (normal growth: {names})")
+    for m in diff["messages_restored"]:
+        lines.append(f" messages  + {labels[m['id']]}: {_one_line(m['content'])} (included again)")
 
     for m in diff["messages_removed"]:
-        lines.append(f" messages  - {labels[m['id']]}: {_one_line(m['content'])}")
+        lines.append(f" messages  - {labels[m['id']]}: {_one_line(m['content'])} (excluded)")
 
-    if diff["system_changed"]:
-        lines.append(" system prompt changed")
+    if diff["system_change"]=="instruction":
+        lines.append(" system instruction changed")
     if diff["model"][0]!=diff["model"][1]:
         lines.append(f" model    {diff['model'][0]} -> {diff['model'][1]}")
     if diff["options_changed"]:

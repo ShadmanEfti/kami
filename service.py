@@ -1,9 +1,9 @@
 import db
 from config import MODEL,THINK,OLLAMA_OPTIONS
 from context import build_context, render, diff_snapshots, turn_numbers
-from errors import NotFound,InvalidRequest,ModelUnavailable,EmptyReply
+from errors import NotFound,InvalidRequest,ModelUnavailable,EmptyReply,ServiceError
 from extractor import extract_candidates,ExtractionError
-from llm import call_model
+from llm import call_model,stream_model
 from memory import get_active_memories,list_pending,list_rejected,add_candidate
 
 
@@ -11,22 +11,16 @@ def require_conversation(conversation_id):
     if not db.conversation_exists(conversation_id):
         raise NotFound(f"No conversation {conversation_id}.")
 
-def send_message(conversation_id,text):
+def _prepare(conversation_id,text):
+    """Validate, then build what the model will see. Shared by both send paths."""
     require_conversation(conversation_id)
     if not text or not text.strip():
         raise InvalidRequest("Message is empty.")
-
     ctx=build_context(conversation_id,text)
-    payload=render(ctx)
-    data=call_model(payload)
+    return ctx,render(ctx)
 
-    reply=data.get("message",{}).get("content","")
-    if not reply.strip():
-        raise EmptyReply("Got an empty reply from the model. Nothing was save; try again.")
-
-    prompt_tokens=data.get("prompt_eval_count")
-    reply_tokens=data.get("eval_count")
-
+def _save_turn(conversation_id,text,ctx,payload,reply,prompt_tokens,reply_tokens):
+    """Save the turn and its context snapshot in one transaction; return the turn number."""
     db.add_turn(conversation_id,text,reply,snapshot={
         "system_prompt":ctx["system"] if ctx["memories"] else None,
         "memories":ctx["memories"],
@@ -37,13 +31,55 @@ def send_message(conversation_id,text):
         "reply_tokens":reply_tokens,
         "options":{"think":THINK,**OLLAMA_OPTIONS},
     })
+    return db.count_turns(conversation_id)
+
+def send_message(conversation_id,text):
+    ctx,payload=_prepare(conversation_id,text)
+    data=call_model(payload)
+
+    reply=data.get("message",{}).get("content","")
+    if not reply.strip():
+        raise EmptyReply("Got an empty reply from the model. Nothing was save; try again.")
+
+    prompt_tokens=data.get("prompt_eval_count")
+    reply_tokens=data.get("eval_count")
+    turn=_save_turn(conversation_id,text,ctx,payload,reply,prompt_tokens,reply_tokens)
 
     return {
-        "turn":db.count_turns(conversation_id),
+        "turn":turn,
         "reply":reply,
         "prompt_tokens":prompt_tokens,
         "reply_tokens":reply_tokens,
     }
+
+def stream_message(conversation_id,text):
+    """Validate now, so NotFound/InvalidRequest raise before any streaming starts,
+    then return a generator of (event, data): token..., then done or error.
+    The turn is saved only after the stream completes."""
+    ctx,payload=_prepare(conversation_id,text)
+
+    def events():
+        chunks,counts=[],None
+        try:
+            for kind,value in stream_model(payload):
+                if kind=="token":
+                    chunks.append(value)
+                    yield "token",{"text":value}
+                elif kind=="final":
+                    counts=value
+            reply="".join(chunks)
+            if not reply.strip():
+                raise EmptyReply("Got an empty reply from the model. Nothing was saved; try again.")
+            if counts is None:
+                raise ModelUnavailable("Model stream ended early. Nothing was saved; try again.")
+            turn=_save_turn(conversation_id,text,ctx,payload,reply,
+                            counts["prompt_tokens"],counts["reply_tokens"])
+        except ServiceError as e:
+            yield "error",{"type":type(e).__name__,"message":str(e)}
+            return
+        yield "done",{"turn":turn,**counts}
+
+    return events()
 
 def _reply_id(conversation_id,turn):
     reply_id=db.get_reply_id(conversation_id,turn)
@@ -129,16 +165,26 @@ def get_context_view(conversation_id, turn=None):
     tokens = snap.get("prompt_tokens")
     limit = snap["options"].get("num_ctx")
 
+    # Earlier turns absent from the stored messages were excluded when this
+    # reply was made (build_context() drops nothing else). Read from the
+    # snapshot, not today's exclusions, so it stays the record of that time.
+    sent = {numbers[m["id"]] for m in snap["messages"]}
+    excluded = [t for t in range(1, ctx["turn"]) if t not in sent]
+
     view = {
         "turn": ctx["turn"],
         "model": snap["model"],
         "prompt_tokens": tokens,
+        "reply_tokens": snap.get("reply_tokens"),
         "context_limit": limit,
         "context_usage": round(tokens / limit, 3) if tokens and limit else None,
+        "options": snap["options"],
         "payload_hash": snap["payload_hash"],
+        "payload": snap["payload"],
         "system_prompt": snap["system_prompt"],
         "memories": [mem(m) for m in snap["memories"]],
         "messages": [msg(m) for m in snap["messages"]],
+        "excluded_turns": excluded,
         "diff": None,
     }
 
@@ -150,9 +196,12 @@ def get_context_view(conversation_id, turn=None):
             "memories_added": [mem(m) for m in d["memories_added"]],
             "memories_removed": [mem(m) for m in d["memories_removed"]],
             "messages_added": [msg(m) for m in d["messages_added"]],
+            "messages_grown": [msg(m) for m in d["messages_grown"]],
+            "messages_restored": [msg(m) for m in d["messages_restored"]],
             "messages_removed": [msg(m) for m in d["messages_removed"]],
             "expected_growth": d["expected_growth"],
             "system_changed": d["system_changed"],
+            "system_change": d["system_change"],
             "model_changed": d["model"][0] != d["model"][1],
             "options_changed": d["options_changed"],
         }

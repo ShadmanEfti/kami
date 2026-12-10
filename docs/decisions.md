@@ -606,11 +606,12 @@ kept the session; after restarting Ollama, the next message worked.
 - **Extraction recall.** Baseline (qwen3.5:4b): recall 5/9, no-fact cases 2/2.
   Clean statements 4/4; facts mixed with requests 1/5. Pipeline and filtering
   verified correct; prompt rules didn't help. Revisit in the model comparison.
-- **Empty conversations.** Starting a chat creates a row even if no message is
-  sent. Fix with lazy creation when the GUI's "New chat" is built.
+- **Empty conversations.** ~~Starting a chat creates a row even if no message is
+  sent.~~ **Resolved 2026-12-08:** the GUI's "New chat" opens an empty chat
+  without creating anything; `createConversation()` runs on the first send.
 
-**Deferred to next Day:** streaming (SSE vs. request/response), frontend framework
-(Next.js vs. Vite). Tag v0.3.0 when the GUI ships, not before.
+**Resolved 2026-12-05:** streaming (SSE over POST) and frontend (Vite + React + TS);
+see the entries below. Tag v0.3.0 when the GUI ships, not before.
 
 - **Scoped display numbers for memories.** Conversation memories are numbered
   1..n per conversation; global memories `g1..gn`; suggestions 1..n per
@@ -688,3 +689,53 @@ One repo keeps backend and GUI in a single reviewable history. The Vite dev prox
 ## 2026-12-05 — Styling: Tailwind CSS
 
 Fast to produce a clean, consistent UI and widely used in industry. Single dependency, approved up front.
+
+## 2026-12-07 — Replies render as plain text for now
+
+Markdown rendering needs an extra dependency; plain text with preserved line breaks is readable and keeps the GUI dependency-free. Revisit after the core panels ship.
+
+## 2026-12-08 — Context panel follows the latest turn unless pinned
+
+The panel updates to each new reply by default; clicking a reply's context action pins that turn until unpinned. Keeps the live view useful without losing the ability to inspect history.
+
+## 2026-12-08 — Context panel renders the stored snapshot only
+
+The panel reads the saved snapshot and its diff from the API and never rebuilds context on the client, so it always shows what the model actually saw at that turn.
+
+## 2026-12-08 — Context panel is read-only in this block
+
+Inspection ships first; exclusion and memory controls are added separately to keep each change small and reviewable.
+
+## 2026-12-08 — Diff classification lives in the backend
+
+diff_snapshots() now separates expected growth from restored turns and reports why the system prompt changed. The CLI and GUI render the same classified diff, so they can never disagree about what changed.
+
+## 2026-12-08 — ContextView exposes stored reply tokens, options, payload and excluded turns
+
+These were already saved in each snapshot; returning them lets the GUI show the exact request without rebuilding it. Read-only pass-through, no schema change.
+
+## 2026-12-09 — Memory controls live in a tab beside the context panel
+
+The right column switches between Context and Memory, keeping the three-column layout. Forget uses an inline confirmation instead of a browser dialog.
+
+## 2026-12-09 — Control changes apply from the next reply
+
+Forgetting a memory or excluding a turn never alters past snapshots; the effect appears in the next reply's snapshot and its diff. The GUI states this explicitly so stored history is not mistaken for a stale view.
+
+## 2026-12-10 — Chat-scoped memories need a saved conversation
+
+A draft chat has no conversation row until the first send, so only global memories can be added before then. Accepted trade-off of lazy conversation creation; avoids reintroducing empty conversations.
+
+## 2026-12-10 — Open conversation is kept in the URL; integer ids stay
+
+The GUI stores the open conversation as `?c=<id>`, so reload, bookmarks and back/forward keep the view. Integer ids are acceptable for a single-user local tool: the URL is a lookup key, not a user-facing number. Switching to opaque ids remains a one-function change in `_require_conversation()`.
+
+## 2026-12-10 — Chat-scoped memories need a saved conversation
+
+A draft chat has no conversation row until the first send, so only global memories can be added before then. Accepted trade-off of lazy conversation creation; avoids reintroducing empty conversations.
+
+Revisit: let adding a chat-scoped memory in a draft create the conversation, so a chat is created by its first message or its first scoped memory.
+
+## 2026-12-10 — Default model reverted to llama3.2:3b
+
+In GUI use, qwen3.5:4b produced worse chat and extraction results than llama3.2:3b, matching the earlier eval baseline. Reverted the default; still a config change via KAMI_MODEL. A measured comparison remains deferred to the model-comparison work.
