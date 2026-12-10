@@ -735,3 +735,7 @@ The GUI stores the open conversation as `?c=<id>`, so reload, bookmarks and back
 A draft chat has no conversation row until the first send, so only global memories can be added before then. Accepted trade-off of lazy conversation creation; avoids reintroducing empty conversations.
 
 Revisit: let adding a chat-scoped memory in a draft create the conversation, so a chat is created by its first message or its first scoped memory.
+
+## 2026-12-10 — Default model reverted to llama3.2:3b
+
+In GUI use, qwen3.5:4b produced worse chat and extraction results than llama3.2:3b, matching the earlier eval baseline. Reverted the default; still a config change via KAMI_MODEL. A measured comparison remains deferred to the model-comparison work.

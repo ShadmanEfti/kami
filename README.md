@@ -3,7 +3,10 @@
 A chat interface that makes the model's context window visible and
 controllable.
 
-![KAMI demo: the user tells the model their name, the model repeats it, the user excludes those turns, the model no longer knows it, and /context shows exactly which messages were removed](docs/demo-context.gif)
+A chat app over a local LLM that shows you exactly what the model saw,
+and lets you change what it sees next.
+
+![KAMI GUI demo: the memory tab, then a chat where the user excludes a turn in which the model guessed their name, and the context panel shows that turn as excluded under "Changed since"](docs/demo-gui.gif)
 
 ## The problem
 
@@ -21,6 +24,9 @@ received, **explain** why its behaviour changed between two turns, and
 ## What works today
 
 - CLI chat against a local LLM via Ollama — no API keys, fully offline
+- **Web GUI (React)** over the same API: streaming chat, a context
+  panel, memory controls and turn exclusion (in progress; see Visual
+  Interface below)
 - **HTTP API (FastAPI)** exposing every CLI capability, with
   interactive docs at `/docs`
 - Conversations persisted in SQLite, resumable from a numbered menu
@@ -40,16 +46,37 @@ received, **explain** why its behaviour changed between two turns, and
 - **Scoped memory:** a memory applies to every conversation by default
   (`g1`, `g2`, …), or only to the current one with `here` (`1`, `2`, …)
 
+## Visual Interface (in progress)
+
+The GUI is a React app in `web/` that talks to the FastAPI layer below.
+It adds no turn logic of its own: everything it shows comes from the
+API, and the CLI still works unchanged.
+
+- **Live streaming.** Replies appear as they are generated, with a Stop
+  button. A turn is saved only when the reply completes, so a stopped
+  or interrupted reply saves nothing.
+- **Context panel.** Shows the _stored_ snapshot for a turn (system
+  prompt, memories, messages, tokens against the window), never a
+  rebuild. It follows the latest reply, or you can pin a turn to keep
+  looking at it. "Changed since [n−1]" explains what differs from the
+  turn before, and "Show raw payload" reveals the exact request sent to
+  the model.
+- **Memory tab.** Add a memory (every chat, or this chat only), forget
+  one with an inline confirmation, run extraction, then accept
+  (choosing the scope) or reject each suggestion.
+- **Turn exclusion.** Keep a turn out of the model's context, or put it
+  back, from the chat itself. Like the memory controls, it takes effect
+  from the next reply; past snapshots are never altered.
+
 ## Phase 5 (in progress): API layer
 
-KAMI's core now sits behind a service layer shared by the CLI and an
-HTTP API. Both interfaces call the same functions, so a rule fixed once
-holds everywhere — the GUI coming next will be built on this API.
+KAMI's core sits behind a service layer shared by the CLI and an HTTP
+API. Both interfaces call the same functions, so a rule fixed once
+holds everywhere — and the GUI is built on this API.
 
 ```
-CLI (chat.py) ─┐
-               ├─► service.py ─► SQLite / Ollama
-API (api.py) ──┘
+React (web/) → FastAPI (api.py) → service.py → SQLite / Ollama
+CLI (chat.py) ───────────────────► service.py
 ```
 
 What building it changed:
@@ -70,6 +97,8 @@ Forgetting a memory used to leave a gap. If a fact had already been
 said in the conversation, it was still in the history the model
 receives, and the model could repeat it. Phase 4 makes that layer
 visible and editable.
+
+![KAMI demo: the user tells the model their name, the model repeats it, the user excludes those turns, the model no longer knows it, and /context shows exactly which messages were removed](docs/demo-context.gif)
 
 Each reply now has a stored record of its context. `/context` shows it
 in three segments, and compares it with the previous turn:
@@ -136,9 +165,33 @@ more. On the extraction eval it scores **recall 5/9** with **2/2**
 no-fact cases clean: 4/4 on plainly stated facts, 1/5 when a fact
 shares a message with a request.
 
-## Quickstart
+## Run it
 
-Requires Python 3.9+ and [Ollama](https://ollama.com).
+Requires Python 3.9+, Node.js and [Ollama](https://ollama.com). Start
+the three pieces in this order:
+
+```bash
+# 1. Backend (from the repo root)
+git clone https://github.com/ShadmanEfti/kami.git
+cd kami
+pip install -r requirements.txt
+uvicorn api:app --reload
+
+# 2. Frontend (new terminal)
+cd web && npm install && npm run dev
+
+# 3. Ollama (keep it running)
+ollama pull qwen3.5:4b
+```
+
+Open the URL Vite prints. In development it proxies `/api` to the
+backend on port 8000, so start the backend first. The API starts even
+if Ollama is not running; `/health` then reports `degraded` and chat
+requests fail until the model is available.
+
+## CLI
+
+Prefer the terminal? The same core runs without the web app:
 
 ```bash
 ollama pull qwen3.5:4b
@@ -229,11 +282,15 @@ never reused, and an excluded turn leaves the next context.
 - Starting KAMI and exiting without chatting leaves an empty
   conversation in the menu.
 - Replies from before snapshots existed have no recorded context.
+- The GUI shows replies as plain text, without Markdown rendering.
+- In the GUI, a chat-only memory can't be added until the chat has its
+  first message; before that, only global memories can.
 
-## Design notes
+## Design principles
 
 Decisions and their reasoning are logged in
-[docs/decisions.md](docs/decisions.md).
+[docs/decisions.md](docs/decisions.md), including what was rejected and
+why.
 
 The recurring distinction throughout the codebase is between what the
 user sees and what the model sees — `list_memories()` vs
@@ -256,7 +313,16 @@ A few rules the context layer keeps:
   history, and memory numbers are stored and never reused, so
   excluding or forgetting something does not renumber anything else.
 - **One core, thin interfaces.** The CLI and the API both call
-  `service.py`; neither holds turn logic of its own.
+  `service.py`; neither holds turn logic of its own, and the GUI sits
+  on the API.
+- **The GUI shows the record, not a rebuild.** The context panel reads
+  the stored snapshot and its diff from the API; it never recomputes
+  context in the browser.
+- **One diff, two interfaces.** Changes between turns are classified in
+  the backend, so the CLI and the GUI can't disagree about what changed.
+- **Controls apply from the next reply.** Forgetting a memory or
+  excluding a turn never edits an old snapshot; the effect shows up in
+  the next one.
 
 ## Roadmap
 
@@ -267,7 +333,7 @@ A few rules the context layer keeps:
 - [x] **Phase 4 — Context Version Control** · per-reply snapshots,
       inspection, changes between turns, and turn exclusion
       (Milestone 2, `v0.2.0`)
-- [ ] **Phase 5 — Visual Interface** · API layer done; GUI next
+- [ ] **Phase 5 — Visual Interface** · API done, GUI in progress
 - [ ] **Phase 6 — RAG**
 - [ ] **Phase 7 — Tools / Agents**
 - [ ] **Phase 8 — Evaluation**
@@ -275,5 +341,5 @@ A few rules the context layer keeps:
 
 ## Stack
 
-Python · FastAPI · SQLite · Ollama (qwen3.5:4b) · pytest · no external
-services
+Python · FastAPI · SQLite · Ollama (qwen3.5:4b) · pytest · React ·
+TypeScript · Vite · Tailwind · no external services
