@@ -739,3 +739,7 @@ Revisit: let adding a chat-scoped memory in a draft create the conversation, so 
 ## 2026-12-10 — Default model reverted to llama3.2:3b
 
 In GUI use, qwen3.5:4b produced worse chat and extraction results than llama3.2:3b, matching the earlier eval baseline. Reverted the default; still a config change via KAMI_MODEL. A measured comparison remains deferred to the model-comparison work.
+
+## 2026-12-11 — A forgotten fact in history is seen but not always used
+
+With llama3.2:3b, after forgetting the name memory, the model's own earlier reply still carried the name. It denied knowing it, then called its earlier answer a mistake, which shows the history reached it. After excluding that turn, it no longer referred to the name at all. Whether a leaked fact is used is model behaviour; whether it is sent is what KAMI controls and the snapshot records.
