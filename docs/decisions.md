@@ -743,3 +743,7 @@ In GUI use, qwen3.5:4b produced worse chat and extraction results than llama3.2:
 ## 2026-12-11 — A forgotten fact in history is seen but not always used
 
 With llama3.2:3b, after forgetting the name memory, the model's own earlier reply still carried the name. It denied knowing it, then called its earlier answer a mistake, which shows the history reached it. After excluding that turn, it no longer referred to the name at all. Whether a leaked fact is used is model behaviour; whether it is sent is what KAMI controls and the snapshot records.
+
+## 2026-12-11 — Proxy becomes Phase 6; RAG rescoped to memory selection
+
+An OpenAI-compatible proxy (`/v1/chat/completions`) comes next, so any app can get snapshots, diffs, memory control and exclusion by changing its base URL. RAG follows as memory selection and a context budget, targeting the two known limitations: every memory injected every turn, and silent context overflow. Agents are deferred; they don't serve the context-control goal.
