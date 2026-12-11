@@ -25,8 +25,7 @@ received, **explain** why its behaviour changed between two turns, and
 
 - CLI chat against a local LLM via Ollama — no API keys, fully offline
 - **Web GUI (React)** over the same API: streaming chat, a context
-  panel, memory controls and turn exclusion (in progress; see Visual
-  Interface below)
+  panel, memory controls and turn exclusion
 - **HTTP API (FastAPI)** exposing every CLI capability, with
   interactive docs at `/docs`
 - Conversations persisted in SQLite, resumable from a numbered menu
@@ -46,11 +45,11 @@ received, **explain** why its behaviour changed between two turns, and
 - **Scoped memory:** a memory applies to every conversation by default
   (`g1`, `g2`, …), or only to the current one with `here` (`1`, `2`, …)
 
-## Visual Interface (in progress)
+## Milestone 3: Visual Interface
 
-The GUI is a React app in `web/` that talks to the FastAPI layer below.
-It adds no turn logic of its own: everything it shows comes from the
-API, and the CLI still works unchanged.
+KAMI now runs in the browser. The GUI is a React app in `web/` that
+talks to a FastAPI layer. It adds no turn logic of its own: everything
+it shows comes from the API, and the CLI still works unchanged.
 
 - **Live streaming.** Replies appear as they are generated, with a Stop
   button. A turn is saved only when the reply completes, so a stopped
@@ -68,11 +67,11 @@ API, and the CLI still works unchanged.
   back, from the chat itself. Like the memory controls, it takes effect
   from the next reply; past snapshots are never altered.
 
-## Phase 5 (in progress): API layer
+### API layer
 
 KAMI's core sits behind a service layer shared by the CLI and an HTTP
 API. Both interfaces call the same functions, so a rule fixed once
-holds everywhere — and the GUI is built on this API.
+holds everywhere.
 
 ```
 React (web/) → FastAPI (api.py) → service.py → SQLite / Ollama
@@ -333,7 +332,8 @@ A few rules the context layer keeps:
 - [x] **Phase 4 — Context Version Control** · per-reply snapshots,
       inspection, changes between turns, and turn exclusion
       (Milestone 2, `v0.2.0`)
-- [ ] **Phase 5 — Visual Interface** · API done, GUI in progress
+- [x] **Phase 5 — Visual Interface** · HTTP API, streaming web GUI,
+      context panel and memory controls (Milestone 3, `v0.3.0`)
 - [ ] **Phase 6 — RAG**
 - [ ] **Phase 7 — Tools / Agents**
 - [ ] **Phase 8 — Evaluation**
